@@ -12,9 +12,11 @@
 
 ## 安装
 
+**一键安装**：<https://raw.githubusercontent.com/Teristans/xinghai-wecom-theme/main/xinghai-wecom-theme.user.js>
+
 1. 浏览器装 [Tampermonkey](https://www.tampermonkey.net/)（或暴力猴等兼容管理器）。
-2. 打开 [`xinghai-wecom-theme.user.js`](./xinghai-wecom-theme.user.js)，点「Raw」，油猴会弹出安装页。
-   也可以直接把仓库里的 `.user.js` 拖进浏览器窗口。
+2. 打开上面的链接，油猴会弹出安装页，点「安装」。
+   也可以把仓库里的 [`xinghai-wecom-theme.user.js`](./xinghai-wecom-theme.user.js) 直接拖进浏览器窗口。
 3. 访问 <https://bbs.dippstar.com/>。**登录后刷新一次**——游客状态只能看到一个版块。
 
 ## 功能
