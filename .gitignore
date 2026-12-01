@@ -1,0 +1,16 @@
+# 依赖与产物
+node_modules/
+package-lock.json
+package.json
+
+# 本地抓取/渲染的临时目录（含站点页面样本，不入库）
+_probe/
+_preview/
+_test/
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
