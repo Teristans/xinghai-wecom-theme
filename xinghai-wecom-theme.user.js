@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         星海论坛 企业微信主题（电脑版）
 // @namespace    https://bbs.dippstar.com/
-// @version      0.2.0
-// @description  把 星海论坛 (bbs.dippstar.com) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。配色取自站点「红」皮肤（米黄底 + 正红 #C00），支持明暗两套主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
+// @version      1.0
+// @description  把 星海论坛 (bbs.dippstar.com) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置两套可切换配色（星海红 / 企业微信蓝），各带明暗两档主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
 // @match        *://bbs.dippstar.com/*
 // @icon         https://bbs.dippstar.com/static/image/common/bbs.ico
 // @grant        none
@@ -13,7 +13,7 @@
 
 (() => {
   "use strict";
-  const SCRIPT_VERSION = "0.2.0";
+  const SCRIPT_VERSION = "1.0";
 
   /* ================= 站点适配配置（星海论坛） =================
    * 本脚本由「Stage1st 企业微信主题 0.3.0」移植而来，以下为唯一的站点差异点：
@@ -101,6 +101,7 @@
   const STORAGE_KEYS = {
     viewMode: "s1-wecom-view",
     themeMode: "s1-wecom-theme-mode",
+    palette: "s1-wecom-palette",
     listWidth: "s1-wecom-list-width",
     lastFid: "s1-wecom-last-fid",
     hideUnreadBadge: "s1-wecom-hide-unread",
@@ -123,6 +124,41 @@
     appSid: "app_sid",
     appUser: "s1-wecom-app-user"
   };
+
+  /* ================= 配色方案 =================
+   * 两套配色并存，互不覆盖，各自带明暗两档：
+   *  - xinghai：取自站点「红」皮肤（template/default/style/t1/style.css），
+   *             米黄底 + 正红 #C00，让主题和论坛看起来是同一套系统；
+   *  - wecom：  企业微信桌面端本色（蓝 #267EF0 + 中性灰蓝），
+   *             即 0.1.0 移植时使用的原始配色。
+   * 落地方式是挂在 <html> 上的 class：s1w-palette-xinghai / s1w-palette-wecom，
+   * 其余样式一律只引用 --wc-* 变量，因此新增配色只需再加一组变量，不必动组件样式。
+   * ============================================ */
+  const PALETTES = [
+    {
+      id: "xinghai",
+      name: "星海红",
+      className: "s1w-palette-xinghai",
+      desc: "站点「红」皮肤：米黄底 + 正红 #C00"
+    },
+    {
+      id: "wecom",
+      name: "企业微信蓝",
+      className: "s1w-palette-wecom",
+      desc: "企业微信本色：中性底 + 蓝 #267EF0"
+    }
+  ];
+  const DEFAULT_PALETTE = "xinghai";
+
+  function normalizePalette(id) {
+    const key = String(id || "").trim().toLowerCase();
+    return PALETTES.some((p) => p.id === key) ? key : DEFAULT_PALETTE;
+  }
+
+  function paletteMeta(id) {
+    const key = normalizePalette(id);
+    return PALETTES.find((p) => p.id === key) || PALETTES[0];
+  }
 
   const FALLBACK_BOARDS = {
     // 星海论坛对游客仅公开部分版块，其余版块登录后由首页 HTML 解析动态补全。
@@ -187,6 +223,7 @@
     moon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></svg>`,
     themeAuto: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 12l6.3 -6.3"/><path d="M12 16.5l7.5 -7.5"/><path d="M12 20.5l6.8 -6.8"/></svg>`,
     gear: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    palette: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><circle cx="7.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="12" cy="7.5" r=".5" fill="currentColor"/><circle cx="16.5" cy="10.5" r=".5" fill="currentColor"/></svg>`,
     search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M21 21l-6 -6"/></svg>`,
     plus: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>`,
     close: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
@@ -4349,10 +4386,97 @@
         --wc-accent-fade: rgba(217, 72, 58, 0.34);
       }
 
+      /* ================= 备选配色：企业微信蓝 =================
+       * 上一版（0.1.0 移植时）的原生配色，整体照搬企业微信桌面端：
+       * 蓝色主色 #267EF0 + 中性灰蓝底，不掺站点色。这里与「星海红」并存，
+       * 靠 <html> 上的 s1w-palette-wecom 生效；选择器顺序在红色之后，
+       * 且多带一个 class，因此无论明暗都能覆盖红色变量。
+       * 只覆盖与色相相关的变量，尺寸类变量（--wc-nav 等）仍由基础块提供。
+       * 文字档单独取更深的 #1560C4：原生 #267EF0 直接当正文色只有 4.0:1，
+       * 在浅底小字上偏虚，提深一档后 6.0:1，填充色仍保持原生亮度。 */
+      html.${ROOT_CLASS}.s1w-palette-wecom {
+        color-scheme: light;
+        --wc-accent: #267EF0;
+        --wc-accent-hover: #176BCE;
+        --wc-accent-soft: #D6E6FB;
+        --wc-accent-2: #1560C4;
+        --wc-accent-text: #1560C4;
+        --wc-text: #1F2329;
+        --wc-text-2: #585C60;
+        --wc-text-3: #8F959E;
+        --wc-text-4: #C5C9CF;
+        --wc-rail-bg: #E1EBF5;
+        --wc-rail-border: #CFDAE6;
+        --wc-rail-icon: #7C8B9D;
+        --wc-rail-active-bg: #CCE0FA;
+        --wc-list-bg: #EBF0F5;
+        --wc-list-border: #D9DFE5;
+        --wc-list-active: #C9DEFA;
+        --wc-list-active-text: #0F4E9E;
+        --wc-chat-bg: #F5F7FA;
+        --wc-composer-bg: #FFFFFF;
+        --wc-bubble-other: #FFFFFF;
+        --wc-bubble-other-border: #E5E8EC;
+        --wc-bubble-other-text: #1F2329;
+        --wc-bubble-me: #C9E7FF;
+        --wc-bubble-me-text: #1F2329;
+        --wc-card-bg: #FFFFFF;
+        --wc-surface-2: #F0F3F7;
+        --wc-hover: rgba(0, 0, 0, 0.05);
+        --wc-border: #E5E8EC;
+        --wc-border-strong: #D0D5DD;
+        --wc-danger: #D92D20;
+        --wc-success: #18A058;
+        --wc-warning: #B45309;
+        --wc-spoiler-bg: #26292E;
+        --wc-pin-bg: rgba(38, 126, 240, 0.08);
+        --wc-accent-fade: rgba(38, 126, 240, 0.28);
+      }
+
+      html.${ROOT_CLASS}.s1w-palette-wecom.wecom-dark {
+        color-scheme: dark;
+        --wc-accent: #3B8BFF;
+        --wc-accent-hover: #5BA0FF;
+        --wc-accent-soft: rgba(59, 139, 255, 0.2);
+        --wc-accent-2: #7FB4FF;
+        --wc-accent-text: #8CBEFF;
+        --wc-text: #E6E8EB;
+        --wc-text-2: #959CA6;
+        --wc-text-3: #6F7682;
+        --wc-text-4: #545B66;
+        --wc-rail-bg: #16181C;
+        --wc-rail-border: #22252A;
+        --wc-rail-icon: #7A8699;
+        --wc-rail-active-bg: rgba(30, 111, 255, 0.22);
+        --wc-list-bg: #1C1E22;
+        --wc-list-border: #26292E;
+        --wc-list-active: #1F477A;
+        --wc-list-active-text: #FFFFFF;
+        --wc-chat-bg: #202328;
+        --wc-composer-bg: #1A1C20;
+        --wc-bubble-other: #2B2E34;
+        --wc-bubble-other-border: #343840;
+        --wc-bubble-other-text: #ECEFF4;
+        --wc-bubble-me: #1F4E8C;
+        --wc-bubble-me-text: #FFFFFF;
+        --wc-card-bg: #23272E;
+        --wc-surface-2: #2B3039;
+        --wc-hover: rgba(255, 255, 255, 0.06);
+        --wc-border: #2A2D33;
+        --wc-border-strong: #3A3E46;
+        --wc-danger: #F87171;
+        --wc-success: #34D399;
+        --wc-warning: #E9A23B;
+        --wc-spoiler-bg: #111317;
+        --wc-pin-bg: rgba(59, 139, 255, 0.14);
+        --wc-accent-fade: rgba(59, 139, 255, 0.34);
+      }
+
       /* 暗色下选中态单独处理：rgba 浅底在暗色里几乎不可见，
-       * 改成更实的底 + 亮色文字，保证侧栏选中项一眼可辨。 */
-      html.${ROOT_CLASS}.wecom-dark .s1w-drawer-board.active,
-      html.${ROOT_CLASS}.wecom-dark .s1w-rail-btn.active {
+       * 改成更实的底 + 亮色文字，保证侧栏选中项一眼可辨。
+       * 这段只属于「星海红」（暖红实底），蓝色配色由变量自行表达。 */
+      html.${ROOT_CLASS}:not(.s1w-palette-wecom).wecom-dark .s1w-drawer-board.active,
+      html.${ROOT_CLASS}:not(.s1w-palette-wecom).wecom-dark .s1w-rail-btn.active {
         background: rgba(217, 72, 58, 0.26);
         color: #FFD9D2;
       }
@@ -7242,6 +7366,7 @@
     const unreadText = unread > 99 ? "99+" : (unread > 0 ? String(unread) : "");
     const themeIcon = state.themeMode === "dark" ? ICONS.moon : (state.themeMode === "light" ? ICONS.sun : ICONS.themeAuto);
     const themeTitle = state.themeMode === "dark" ? "深色主题" : (state.themeMode === "light" ? "浅色主题" : "跟随系统");
+    const paletteLabel = paletteMeta(state.palette).name;
     const pollSummary = formatPollSummaryText(state.pollConfig);
 
     return `
@@ -7273,6 +7398,7 @@
             <button type="button" class="s1w-rail-icon-btn" data-action="rail-settings" title="设置">${ICONS.gear}</button>
             <div class="s1w-popover-menu s1w-rail-menu" hidden style="left:58px;bottom:8px;">
               <button type="button" class="s1w-menu-item" data-menu-action="font-settings"><span>字体与字号</span><span data-font-summary></span></button>
+              <button type="button" class="s1w-menu-item" data-menu-action="palette-cycle"><span>配色方案</span><span data-palette-state>${paletteLabel}</span></button>
               <button type="button" class="s1w-menu-item" data-menu-action="poll-settings"><span>监控与刷新频率</span><span data-poll-summary>${escapeHtml(pollSummary)}</span></button>
               <button type="button" class="s1w-menu-item" data-menu-action="board-groups"><span>自定义板块</span><span>入口 / 聚合 · v${SCRIPT_VERSION}</span></button>
               <button type="button" class="s1w-menu-item" data-menu-action="tags-manager"><span>用户标签</span></button>
@@ -8190,6 +8316,7 @@
       : `战斗力 ${profileSpace?.extcredits1 ?? "0"} 鹅 · 死鱼 ${profileSpace?.extcredits5 ?? "0"} · 积分 ${profileSpace?.credits ?? state.user?.credits ?? "0"}`;
     const unread = Number(state.user?.unreadCount || 0);
     const themeLabel = state.themeMode === "dark" ? "深色" : (state.themeMode === "light" ? "浅色" : "跟随系统");
+    const paletteLabel = paletteMeta(state.palette).name;
     const accountsListHtml = renderSavedAccountsBlockHtml(state, name);
 
     return `
@@ -8241,6 +8368,10 @@
       <button type="button" class="s1w-pop-item" data-self-action="cycle-theme">
         <span class="s1w-pop-item-left">${state.themeMode === "dark" ? ICONS.moon : ICONS.sun}<span>主题模式</span></span>
         <span class="s1w-pop-item-sub">${themeLabel}</span>
+      </button>
+      <button type="button" class="s1w-pop-item" data-self-action="cycle-palette">
+        <span class="s1w-pop-item-left">${ICONS.palette}<span>配色方案</span></span>
+        <span class="s1w-pop-item-sub">${paletteLabel}</span>
       </button>
       <div class="s1w-pop-divider"></div>
       ${isGuest
@@ -8471,6 +8602,7 @@
     const state = {
       viewMode: readStorage(STORAGE_KEYS.viewMode, "im") === "native" ? "native" : "im",
       themeMode: readStorage(STORAGE_KEYS.themeMode, "auto") || "auto",
+      palette: normalizePalette(readStorage(STORAGE_KEYS.palette, DEFAULT_PALETTE)),
       listWidth: clamp(Number(readStorage(STORAGE_KEYS.listWidth, LIST_WIDTH)) || LIST_WIDTH, LIST_MIN_WIDTH, LIST_MAX_WIDTH),
       hideUnreadBadge: readStorage(STORAGE_KEYS.hideUnreadBadge, "0") === "1",
       noImageMode: readStorage(STORAGE_KEYS.noImageMode, "0") === "1",
@@ -8580,16 +8712,30 @@
       }
     }
     const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-    const WECOM_FAVICON =
-      "data:image/svg+xml;charset=utf-8," +
-      encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-          '<rect width="64" height="64" rx="14" fill="#C00000"/>' +
-          '<circle cx="24" cy="30" r="8" fill="#fff"/>' +
-          '<circle cx="42" cy="34" r="7" fill="#FFE7E2"/>' +
-          '<path d="M18 44c0-5 12-5 12 0" fill="#fff"/>' +
-        "</svg>"
-      );
+    // 标签页图标跟随配色：红版用站点正红，蓝版回到企业微信蓝，
+    // 这样切配色时浏览器标签也能一眼对上，不会红底配蓝界面。
+    const FAVICON_TINTS = {
+      xinghai: { bg: "#C00000", dot: "#FFE7E2" },
+      wecom: { bg: "#267EF0", dot: "#C9E7FF" }
+    };
+    let faviconCache = { id: "", href: "" };
+    function wecomFaviconHref() {
+      const id = normalizePalette(state.palette);
+      if (faviconCache.id === id && faviconCache.href) return faviconCache.href;
+      const tint = FAVICON_TINTS[id] || FAVICON_TINTS.xinghai;
+      const href =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+            `<rect width="64" height="64" rx="14" fill="${tint.bg}"/>` +
+            '<circle cx="24" cy="30" r="8" fill="#fff"/>' +
+            `<circle cx="42" cy="34" r="7" fill="${tint.dot}"/>` +
+            '<path d="M18 44c0-5 12-5 12 0" fill="#fff"/>' +
+          "</svg>"
+        );
+      faviconCache = { id, href };
+      return href;
+    }
 
     function isDarkActive() {
       if (state.themeMode === "dark") return true;
@@ -8600,6 +8746,7 @@
     function syncFavicon() {
       const head = document.head || document.documentElement;
       if (!head) return;
+      const faviconHref = wecomFaviconHref();
       let custom = document.getElementById(FAVICON_ID);
       const nativeIcons = Array.from(document.querySelectorAll('link[rel*="icon"]:not(#' + FAVICON_ID + ")"));
       if (state.viewMode === "im") {
@@ -8608,15 +8755,17 @@
         }
         nativeIcons.forEach((el) => {
           el.dataset.s1OrigHref = el.getAttribute("href") || "";
-          el.setAttribute("href", WECOM_FAVICON);
+          el.setAttribute("href", faviconHref);
         });
         if (!custom) {
           custom = document.createElement("link");
           custom.id = FAVICON_ID;
           custom.rel = "icon";
           custom.type = "image/svg+xml";
-          custom.href = WECOM_FAVICON;
+          custom.href = faviconHref;
           head.appendChild(custom);
+        } else if (custom.getAttribute("href") !== faviconHref) {
+          custom.setAttribute("href", faviconHref);
         }
       } else {
         if (custom) custom.remove();
@@ -8637,10 +8786,29 @@
       html.classList.add(ROOT_CLASS);
       html.classList.toggle(LOCK_CLASS, shouldLock);
       html.classList.toggle("wecom-dark", isDarkActive());
+      // 两套配色用互斥 class 表达，切换时只换 class，不重建样式表。
+      const palette = paletteMeta(state.palette);
+      PALETTES.forEach((p) => html.classList.toggle(p.className, p.id === palette.id));
       html.style.setProperty("--wc-list", `${state.listWidth}px`);
       applyFontSettings();
       syncFavicon();
       updatePageTitle();
+    }
+
+    /** 在「星海红 / 企业微信蓝」之间轮换配色：只换 <html> 上的 class，
+     *  样式表不动，所以切换是即时的，也不会打断滚动位置。 */
+    function cyclePalette() {
+      const ids = PALETTES.map((p) => p.id);
+      const idx = ids.indexOf(normalizePalette(state.palette));
+      const next = ids[(idx + 1) % ids.length];
+      state.palette = next;
+      writeStorage(STORAGE_KEYS.palette, next);
+      applyThemeAndLock();
+      // 侧栏菜单是一次性渲染的骨架，这里只改它的状态文字，避免整块重绘。
+      const labelEl = rootEl?.querySelector("[data-palette-state]");
+      if (labelEl) labelEl.textContent = paletteMeta(next).name;
+      renderAllPanels();
+      showToast(`配色已切换为「${paletteMeta(next).name}」`);
     }
 
     /** 把字体偏好落到 :root 上的 CSS 变量，样式表通过变量实时生效，无需重建。 */
@@ -10270,6 +10438,8 @@
           writeStorage(STORAGE_KEYS.themeMode, state.themeMode);
           applyThemeAndLock();
           renderAllPanels();
+        } else if (act === "cycle-palette") {
+          cyclePalette();
         } else if (act === "waf-verify") {
           ensureWafVerification(true);
         } else if (act === "native-view") {
@@ -12351,6 +12521,8 @@
           const act = menuAct.getAttribute("data-menu-action");
           if (act === "native-view") {
             switchToNativeView();
+          } else if (act === "palette-cycle") {
+            cyclePalette();
           } else if (act === "poll-settings") {
             openPollSettingsModal();
           } else if (act === "board-groups") {
