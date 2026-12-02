@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         星海论坛 企业微信主题（电脑版）
 // @namespace    https://bbs.dippstar.com/
-// @version      1.0
+// @version      1.1
 // @description  把 星海论坛 (bbs.dippstar.com) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置两套可切换配色（星海红 / 企业微信蓝），各带明暗两档主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
 // @match        *://bbs.dippstar.com/*
 // @icon         https://bbs.dippstar.com/static/image/common/bbs.ico
@@ -13,7 +13,7 @@
 
 (() => {
   "use strict";
-  const SCRIPT_VERSION = "1.0";
+  const SCRIPT_VERSION = "1.1";
 
   /* ================= 站点适配配置（星海论坛） =================
    * 本脚本由「Stage1st 企业微信主题 0.3.0」移植而来，以下为唯一的站点差异点：
@@ -102,6 +102,7 @@
     viewMode: "s1-wecom-view",
     themeMode: "s1-wecom-theme-mode",
     palette: "s1-wecom-palette",
+    composerMode: "s1-wecom-composer-mode",
     listWidth: "s1-wecom-list-width",
     lastFid: "s1-wecom-last-fid",
     hideUnreadBadge: "s1-wecom-hide-unread",
@@ -129,7 +130,7 @@
    * 两套配色并存，互不覆盖，各自带明暗两档：
    *  - xinghai：取自站点「红」皮肤（template/default/style/t1/style.css），
    *             米黄底 + 正红 #C00，让主题和论坛看起来是同一套系统；
-   *  - wecom：  企业微信桌面端本色（蓝 #267EF0 + 中性灰蓝），
+   *  - wecom：  企业微信桌面端本色（蓝 #1F6FE0 + 中性灰蓝），
    *             即 0.1.0 移植时使用的原始配色。
    * 落地方式是挂在 <html> 上的 class：s1w-palette-xinghai / s1w-palette-wecom，
    * 其余样式一律只引用 --wc-* 变量，因此新增配色只需再加一组变量，不必动组件样式。
@@ -145,7 +146,7 @@
       id: "wecom",
       name: "企业微信蓝",
       className: "s1w-palette-wecom",
-      desc: "企业微信本色：中性底 + 蓝 #267EF0"
+      desc: "企业微信本色：中性底 + 蓝 #1F6FE0"
     }
   ];
   const DEFAULT_PALETTE = "xinghai";
@@ -4388,15 +4389,15 @@
 
       /* ================= 备选配色：企业微信蓝 =================
        * 上一版（0.1.0 移植时）的原生配色，整体照搬企业微信桌面端：
-       * 蓝色主色 #267EF0 + 中性灰蓝底，不掺站点色。这里与「星海红」并存，
+       * 蓝色主色 #1F6FE0 + 中性灰蓝底，不掺站点色。这里与「星海红」并存，
        * 靠 <html> 上的 s1w-palette-wecom 生效；选择器顺序在红色之后，
        * 且多带一个 class，因此无论明暗都能覆盖红色变量。
        * 只覆盖与色相相关的变量，尺寸类变量（--wc-nav 等）仍由基础块提供。
-       * 文字档单独取更深的 #1560C4：原生 #267EF0 直接当正文色只有 4.0:1，
-       * 在浅底小字上偏虚，提深一档后 6.0:1，填充色仍保持原生亮度。 */
+       * 填充色由原生 #267EF0 压深到 #1F6FE0：白字对比度从 4.0:1 提到 4.8:1，
+       * 过 WCAG AA 且肉眼仍是企业微信蓝；文字档另取 #1560C4，正文/链接更稳。 */
       html.${ROOT_CLASS}.s1w-palette-wecom {
         color-scheme: light;
-        --wc-accent: #267EF0;
+        --wc-accent: #1F6FE0;
         --wc-accent-hover: #176BCE;
         --wc-accent-soft: #D6E6FB;
         --wc-accent-2: #1560C4;
@@ -4429,8 +4430,8 @@
         --wc-success: #18A058;
         --wc-warning: #B45309;
         --wc-spoiler-bg: #26292E;
-        --wc-pin-bg: rgba(38, 126, 240, 0.08);
-        --wc-accent-fade: rgba(38, 126, 240, 0.28);
+        --wc-pin-bg: rgba(31, 111, 224, 0.08);
+        --wc-accent-fade: rgba(31, 111, 224, 0.28);
       }
 
       html.${ROOT_CLASS}.s1w-palette-wecom.wecom-dark {
@@ -6122,7 +6123,77 @@
         gap: 6px;
         z-index: 15;
         position: relative;
+        /* 输入区是聊天面板的页脚：不参与伸缩，永远贴在最下方 */
+        flex: 0 0 auto;
       }
+
+      /* ===== 回复输入框：完整 / 最小两种形态 =====
+       * 切换键常驻于输入区最下方（宽屏窄屏都有），最小态只保留这一行，
+       * 把高度还给正文。按钮只切 CSS 类， textarea / 引用条 / 附件条都不重建，
+       * 所以草稿、引用目标、待上传附件、预览模式和滚动位置都会原样保留。 */
+      .s1w-composer-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--wc-border);
+        border-radius: 8px;
+        background: var(--wc-surface-2);
+        color: var(--wc-text-3);
+        font-family: inherit;
+        font-size: 12.5px;
+        line-height: 1;
+        text-align: left;
+        cursor: pointer;
+      }
+      .s1w-composer-toggle:hover { border-color: var(--wc-accent-text); color: var(--wc-accent-text); }
+      .s1w-composer-toggle-open { display: inline; }
+      .s1w-composer-toggle-close { display: none; }
+      .s1w-composer-toggle-badge {
+        display: none;
+        margin-left: 2px;
+        padding: 1px 5px;
+        border-radius: 8px;
+        background: var(--wc-accent-soft);
+        color: var(--wc-accent-text);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+      .s1w-composer-toggle-badge.visible { display: inline; }
+      /* 完整态：切换键退到右上角，一按即可压回最小 */
+      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle {
+        align-self: flex-end;
+        width: auto;
+        height: 22px;
+        padding: 0 8px;
+        border: none;
+        background: transparent;
+        font-size: 11.5px;
+      }
+      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-open { display: none; }
+      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-close { display: inline; }
+      /* 最小态：切换键 + 翻页组同一行，工具栏其余按钮只隐藏不销毁 */
+      .s1w-composer.is-collapsed {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 5px;
+        padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
+      }
+      .s1w-composer.is-collapsed .s1w-composer-toggle { width: auto; }
+      .s1w-composer.is-collapsed .s1w-textarea,
+      .s1w-composer.is-collapsed .s1w-bbcode-preview,
+      .s1w-composer.is-collapsed .s1w-composer-bottom,
+      .s1w-composer.is-collapsed .s1w-reply-preview,
+      .s1w-composer.is-collapsed .s1w-attach-bar,
+      .s1w-composer.is-collapsed .s1w-smiley-popover,
+      .s1w-composer.is-collapsed .s1w-composer-account-popover { display: none !important; }
+      .s1w-composer.is-collapsed .s1w-composer-toolbar { flex: 0 0 auto; }
+      .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-icon-btn,
+      .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-attach-input { display: none !important; }
       .s1w-attach-bar {
         display: flex;
         align-items: center;
@@ -7085,8 +7156,6 @@
       /* ===== 手机窄屏适配（v0.2.25 单栏切换 / v0.2.26 正文宽度 + 输入区折叠）===== */
       /* 返回按钮默认全端隐藏，仅窄屏详情态显示（桌面三栏不需要） */
       html.s1-wecom-theme #s1-wecom-root .s1w-mobile-back { display: none; }
-      /* 输入区折叠条：桌面端不需要，窄屏样式见下方媒体查询 */
-      html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle { display: none; }
       @media (max-width: 900px) {
         /* 列表态：帖子列表占满可用宽度，正文面板收起 */
         html.s1-wecom-theme #s1-wecom-root .s1w-list-panel {
@@ -7122,54 +7191,9 @@
           color: var(--wc-text);
           cursor: pointer;
         }
-        /* 折叠条：收起时是一整条占位，展开时变成右上角"收起"小按钮 */
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          width: 100%;
-          height: 38px;
-          padding: 0 12px;
-          border: 1px solid var(--wc-border);
-          border-radius: 10px;
-          background: var(--wc-surface-2);
-          color: var(--wc-text-3);
-          font-size: 14px;
-          line-height: 1;
-          text-align: left;
-          cursor: pointer;
-        }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle-open { display: inline; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle-close { display: none; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer:not(.is-collapsed) .s1w-composer-toggle {
-          align-self: flex-end;
-          width: auto;
-          height: 24px;
-          padding: 0 9px;
-          border: none;
-          border-radius: 7px;
-          background: transparent;
-          font-size: 12px;
-        }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-open { display: none; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-close { display: inline; }
-
-        /* 折叠态：工具栏浮到折叠条右侧，只留"‹ 页码 ›"，阅读时也能翻页 */
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed { position: relative; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-composer-toolbar {
-          position: absolute;
-          right: 8px;
-          top: 6px;
-          height: 38px;
-          padding: 0;
-          gap: 0;
-          align-items: center;
-          z-index: 3;
-        }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-icon-btn,
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-attach-input {
-          display: none !important;
-        }
+        /* 窄屏折叠条字大一点，点起来更顺手；其余形态规则全端共用 */
+        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle { height: 34px; font-size: 13.5px; }
+        html.s1-wecom-theme #s1-wecom-root .s1w-composer:not(.is-collapsed) .s1w-composer-toggle { height: 24px; font-size: 12px; }
         /* 窄屏工具行本来就挤：翻页只留"‹ 页码 ›"，首页/末页省掉 */
         html.s1-wecom-theme #s1-wecom-root .s1w-pager-btn[data-pager="first"],
         html.s1-wecom-theme #s1-wecom-root .s1w-pager-btn[data-pager="last"] {
@@ -7178,7 +7202,6 @@
         /* 浮动上下箭头缩小靠边，减少压住正文 */
         html.s1-wecom-theme #s1-wecom-root .s1w-float-nav { right: 4px; bottom: 10px; gap: 5px; }
         html.s1-wecom-theme #s1-wecom-root .s1w-float-btn { width: 30px; height: 30px; opacity: 0.92; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-composer-toggle { padding-right: 136px; }
 
         /* 窄屏给标题让位，隐藏低优先级工具 */
         html.s1-wecom-theme #s1-wecom-root.s1w-mobile-detail .s1w-chat-tools [data-action="watermark-modal"] { display: none !important; }
@@ -7239,18 +7262,10 @@
         html.s1-wecom-theme #s1-wecom-root .s1w-bubble .s1w-table-wrap { max-width: 100%; }
         html.s1-wecom-theme #s1-wecom-root .s1w-msg-meta { font-size: 11.5px; }
 
-        /* ---- 输入区折叠：默认一条"输入回复…"，点击才展开 ---- */
+        /* 窄屏输入区左右留白收紧；折叠/展开规则已在基础样式里全端共用 */
         html.s1-wecom-theme #s1-wecom-root .s1w-composer {
-          padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
-        }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed { gap: 0; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-textarea,
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-bbcode-preview,
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-composer-bottom {
-          display: none !important;
-        }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer.is-collapsed .s1w-reply-preview:not(.visible) {
-          display: none !important;
+          padding-left: 8px;
+          padding-right: 8px;
         }
       }
 
@@ -7475,9 +7490,11 @@
           </div>
 
           <footer class="s1w-composer">
-            <button type="button" class="s1w-composer-toggle" data-action="composer-toggle" aria-label="展开或收起输入框">
-              <span class="s1w-composer-toggle-open">输入回复…</span>
-              <span class="s1w-composer-toggle-close">收起 ⌄</span>
+            <button type="button" class="s1w-composer-toggle" data-action="composer-toggle" aria-pressed="true"
+                    title="恢复完整输入框：草稿、引用与附件都会保留">
+              <span class="s1w-composer-toggle-open">输入回复… ⌃</span>
+              <span class="s1w-composer-toggle-close">最小化 ⌄</span>
+              <span class="s1w-composer-toggle-badge" hidden></span>
             </button>
             <div class="s1w-reply-preview">
               <span class="s1w-reply-preview-text"></span>
@@ -8603,6 +8620,8 @@
       viewMode: readStorage(STORAGE_KEYS.viewMode, "im") === "native" ? "native" : "im",
       themeMode: readStorage(STORAGE_KEYS.themeMode, "auto") || "auto",
       palette: normalizePalette(readStorage(STORAGE_KEYS.palette, DEFAULT_PALETTE)),
+      // 回复输入框默认压缩到最小，把高度让给正文；仅手动切换会改写这个偏好。
+      composerCollapsed: readStorage(STORAGE_KEYS.composerMode, "compact") !== "full",
       listWidth: clamp(Number(readStorage(STORAGE_KEYS.listWidth, LIST_WIDTH)) || LIST_WIDTH, LIST_MIN_WIDTH, LIST_MAX_WIDTH),
       hideUnreadBadge: readStorage(STORAGE_KEYS.hideUnreadBadge, "0") === "1",
       noImageMode: readStorage(STORAGE_KEYS.noImageMode, "0") === "1",
@@ -8716,7 +8735,7 @@
     // 这样切配色时浏览器标签也能一眼对上，不会红底配蓝界面。
     const FAVICON_TINTS = {
       xinghai: { bg: "#C00000", dot: "#FFE7E2" },
-      wecom: { bg: "#267EF0", dot: "#C9E7FF" }
+      wecom: { bg: "#1F6FE0", dot: "#C9E7FF" }
     };
     let faviconCache = { id: "", href: "" };
     function wecomFaviconHref() {
@@ -8846,19 +8865,36 @@
       }
     }
 
-    // 手机窄屏：输入区默认折叠成一条，点一下才展开，把高度让给正文
-    function setComposerCollapsed(collapsed) {
+    /**
+     * 切换回复输入框的「完整 / 最小」形态。
+     * 只切 class，不重建 DOM：草稿、引用目标、附件、预览状态全部原样保留。
+     * @param {boolean} collapsed true=压缩到最小尺寸，false=恢复完整状态
+     * @param {boolean} persist   仅手动点切换键时写盘；自动展开/收起不改偏好
+     */
+    function setComposerCollapsed(collapsed, persist = false) {
       if (!rootEl) return;
       const composer = rootEl.querySelector(".s1w-composer");
       if (!composer) return;
-      const want = Boolean(collapsed) && isNarrowScreen();
+      const want = Boolean(collapsed);
       composer.classList.toggle("is-collapsed", want);
+      if (persist) {
+        state.composerCollapsed = want;
+        writeStorage(STORAGE_KEYS.composerMode, want ? "compact" : "full");
+      }
+      const toggle = composer.querySelector('[data-action="composer-toggle"]');
+      if (toggle) {
+        toggle.setAttribute("aria-pressed", want ? "true" : "false");
+        toggle.title = want
+          ? "恢复完整输入框：草稿、引用与附件都会保留"
+          : "压缩到最小尺寸：草稿、引用与附件都会保留";
+      }
       const ta = composer.querySelector(".s1w-textarea");
       if (want) {
         if (ta && document.activeElement === ta) { try { ta.blur(); } catch {} }
       } else if (ta && !ta.disabled) {
         setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch {} }, 40);
       }
+      updateComposerStatus();
     }
 
     function updatePageTitle() {
@@ -8966,6 +9002,20 @@
       const textarea = rootEl.querySelector(".s1w-textarea");
       const quoteBar = rootEl.querySelector(".s1w-reply-preview");
       const quoteText = rootEl.querySelector(".s1w-reply-preview-text");
+
+      // 最小态把引用条、附件条都藏了，用折叠条上的小徽章提示"里面有东西"，
+      // 这样用户不会误以为展开后内容丢了。
+      const badge = rootEl.querySelector(".s1w-composer-toggle-badge");
+      if (badge) {
+        const hasDraft = Boolean(textarea && textarea.value.trim());
+        const hasQuote = Boolean(state.editTarget || state.quoteReply);
+        const hasAttach = Boolean(state.pendingAttachments && state.pendingAttachments.length);
+        const label = hasDraft ? "草稿" : hasQuote ? "引用中" : hasAttach ? "附件" : "";
+        badge.textContent = label;
+        if (label) badge.removeAttribute("hidden");
+        else badge.setAttribute("hidden", "");
+        badge.classList.toggle("visible", Boolean(label));
+      }
 
       if (quoteBar && quoteText) {
         if (state.editTarget) {
@@ -12702,7 +12752,9 @@
         } else if (act === "composer-toggle") {
           const composer = rootEl.querySelector(".s1w-composer");
           const nowCollapsed = Boolean(composer && composer.classList.contains("is-collapsed"));
-          setComposerCollapsed(!nowCollapsed);
+          // 这是用户主动切换：写入偏好，下次打开仍是同一模式
+          setComposerCollapsed(!nowCollapsed, true);
+          showToast(nowCollapsed ? "已恢复完整输入框 · 内容已保留" : "已压缩到最小尺寸 · 内容已保留");
         } else if (act === "clear-quote") {
           const wasEditing = Boolean(state.editTarget);
           state.quoteReply = null;
@@ -12721,6 +12773,9 @@
         if (e.target.matches(".s1w-records-search-input")) {
           state.recordsQuery = e.target.value;
           renderRecordsPanelIfOpen();
+        } else if (e.target.matches(".s1w-textarea")) {
+          // 最小态靠折叠条上的徽章提示"有草稿"，输入时实时刷新
+          updateComposerStatus();
         }
       });
 
@@ -12988,12 +13043,12 @@
       rootEl.innerHTML = renderShellHtml(state);
       bindEvents();
       renderAllPanels();
-      // 手机端初始就把输入区收起来，正文占满屏幕
-      setComposerCollapsed(true);
+      // 按保存的偏好决定输入框形态（默认压缩），不写盘。
+      // 窗口宽窄变化只清窄屏详情态，不再强行改输入框模式——那会覆盖用户的选择。
+      setComposerCollapsed(state.composerCollapsed);
       if (window.matchMedia) {
         const mq = window.matchMedia("(max-width: 900px)");
         const onMqChange = () => {
-          setComposerCollapsed(mq.matches);
           if (!mq.matches && rootEl) rootEl.classList.remove("s1w-mobile-detail");
         };
         try { mq.addEventListener("change", onMqChange); } catch { try { mq.addListener(onMqChange); } catch {} }
