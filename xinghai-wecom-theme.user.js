@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         星海论坛 企业微信主题（电脑版）
 // @namespace    https://bbs.dippstar.com/
-// @version      1.1
-// @description  把 星海论坛 (bbs.dippstar.com) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置两套可切换配色（星海红 / 企业微信蓝），各带明暗两档主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
+// @version      1.2
+// @description  把 星海论坛 (bbs.dippstar.com) 或 S1 论坛 (stage1st.com/2b/) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置三套可切换配色（星海红 / 企业微信蓝 / S1 墨蓝），各带明暗两档主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
 // @match        *://bbs.dippstar.com/*
+// @match        *://stage1st.com/2b/*
+// @match        *://*.stage1st.com/2b/*
 // @icon         https://bbs.dippstar.com/static/image/common/bbs.ico
 // @grant        none
 // @run-at       document-start
@@ -13,33 +15,84 @@
 
 (() => {
   "use strict";
-  const SCRIPT_VERSION = "1.1";
+  const SCRIPT_VERSION = "1.2";
 
-  /* ================= 站点适配配置（星海论坛） =================
-   * 本脚本由「Stage1st 企业微信主题 0.3.0」移植而来，以下为唯一的站点差异点：
-   *  - 原站基于 /2b/ 子目录 + 自建 App 接口 + 开放手机版 JSON API
-   *  - 星海论坛位于站点根目录，且 api/mobile/index.php 未开放（返回 404），
-   *    因此 mobileApi=false，相关能力自动降级为解析原生 HTML 页面；
-   *  - App 接口（appApi）为空，App 登录 / App 读取正文一律禁用并给出明确提示。
+  /* ================= 站点适配配置（多站点） =================
+   * 两套站点档案并存，靠域名 + 路径自动识别，@match 只放行这两个站点：
+   *  - xinghai：bbs.dippstar.com，站点根目录；api/mobile/index.php 返回 404、
+   *    也没有 S1 的 App 接口，因此相关能力自动降级为解析原生 HTML。
+   *  - s1：stage1st.com/2b/（含子域），原站的 /2b/ 子目录；手机版 JSON 与
+   *    App 接口均可用，沿用「Stage1st 企业微信主题 0.3.0」的原始配置。
+   * 新增站点只需补一份档案 + 一条 @match，其余逻辑不变。
    * ============================================================ */
-  const SITE = {
-    origin: "https://bbs.dippstar.com",
-    host: "bbs.dippstar.com",
-    siteName: "星海论坛",
-    basePath: "/",
-    staticBase: "https://bbs.dippstar.com/",
-    // Discuz 头像规律：{avatarBase}000/01/07/51_avatar_middle.jpg
-    avatarBase: "https://uc.dippstar.com/data/avatar/",
-    // 目标站未开放 Discuz 手机版 JSON 接口
-    mobileApi: false,
-    // 目标站无 S1 的 App 接口，留空即禁用
-    appApi: ""
+  const SITE_PROFILES = {
+    xinghai: {
+      id: "xinghai",
+      origin: "https://bbs.dippstar.com",
+      host: "bbs.dippstar.com",
+      siteDomain: "dippstar.com",
+      siteName: "星海论坛",
+      basePath: "/",
+      staticBase: "https://bbs.dippstar.com/",
+      // Discuz 头像规律：{avatarBase}000/01/07/51_avatar_middle.jpg
+      avatarBase: "https://uc.dippstar.com/data/avatar/",
+      mobileApi: false,
+      appApi: "",
+      defaultPalette: "xinghai",
+      defaultQuickBoards: ["124"],
+      // 分组名避开站点分区名，避免分组与分区重名
+      defaultGroups: [{ id: "main", name: "常逛板块", fids: ["124"] }],
+      hostRe: /^(?:[a-z0-9-]+\.)*dippstar\.com$/i
+    },
+    s1: {
+      id: "s1",
+      origin: "https://stage1st.com",
+      host: "stage1st.com",
+      siteDomain: "stage1st.com",
+      siteName: "S1 论坛",
+      basePath: "/2b/",
+      staticBase: "https://static.stage1st.com/",
+      avatarBase: "https://avatar.stage1st.com/",
+      mobileApi: true,
+      appApi: "https://app.stage1st.com/2b/api/app",
+      defaultPalette: "s1",
+      defaultQuickBoards: ["157", "75", "6", "4", "48", "51"],
+      defaultGroups: [
+        { id: "main", name: "常逛板块", fids: ["157", "75", "6", "4", "48", "51"] },
+        { id: "new", name: "热门新区板块", fids: ["135", "151", "77", "136", "144", "83"] }
+      ],
+      hostRe: /^(?:[a-z0-9-]+\.)*stage1st\.com$/i,
+      pathRe: /^\/2b(?:\/|$)/i
+    }
   };
+
+  /** 按当前域名与路径选择站点档案；无法识别时保持星海默认，避免影响既有用户。 */
+  function detectSite() {
+    let host = "";
+    let path = "/";
+    try {
+      host = location.hostname || "";
+      path = location.pathname || "/";
+    } catch (e) {
+      /* location 不可用时沿用默认档案 */
+    }
+    const s1 = SITE_PROFILES.s1;
+    if (s1.hostRe.test(host) && s1.pathRe.test(path)) return s1;
+    return SITE_PROFILES.xinghai;
+  }
+
+  const SITE = detectSite();
+
+  // 站内链接判定：只认当前站点域名（含子域），外链一律新窗口打开
+  const INTERNAL_HREF_RE = new RegExp(
+    "^https?:\\/\\/(?:[a-z0-9-]+\\.)*" + SITE.siteDomain.replace(/\./g, "\\.") + "(\\/.*)$",
+    "i"
+  );
 
   // 站点能力自检：缺失的接口只降级、不中断，并在控制台留下可追溯的说明
   try {
     console.info(
-      "[星海论坛主题] 站点适配：" +
+      "[" + SITE.siteName + "主题] 站点适配：" +
         "手机版 JSON 接口" + (SITE.mobileApi ? "可用" : "不可用（已降级为原生 HTML 解析）") +
         "；App 接口" + (SITE.appApi ? "可用" : "不可用（App 登录入口已隐藏）")
     );
@@ -132,8 +185,10 @@
    *             米黄底 + 正红 #C00，让主题和论坛看起来是同一套系统；
    *  - wecom：  企业微信桌面端本色（蓝 #1F6FE0 + 中性灰蓝），
    *             即 0.1.0 移植时使用的原始配色。
-   * 落地方式是挂在 <html> 上的 class：s1w-palette-xinghai / s1w-palette-wecom，
-   * 其余样式一律只引用 --wc-* 变量，因此新增配色只需再加一组变量，不必动组件样式。
+   * 落地方式是挂在 <html> 上的 class：s1w-palette-xinghai / s1w-palette-wecom /
+   * s1w-palette-s1，其余样式（含回复输入框）一律只引用 --wc-* 变量，
+   * 因此新增配色只需再加一组变量，不必动组件样式。
+   * 默认配色按站点档案走：星海用红，S1 用墨蓝；用户手动切换后落盘，刷新不丢。
    * ============================================ */
   const PALETTES = [
     {
@@ -147,9 +202,15 @@
       name: "企业微信蓝",
       className: "s1w-palette-wecom",
       desc: "企业微信本色：中性底 + 蓝 #1F6FE0"
+    },
+    {
+      id: "s1",
+      name: "S1 墨蓝",
+      className: "s1w-palette-s1",
+      desc: "S1 论坛本色：冷灰底 + 深蓝 #2E6DA4"
     }
   ];
-  const DEFAULT_PALETTE = "xinghai";
+  const DEFAULT_PALETTE = SITE.defaultPalette;
 
   function normalizePalette(id) {
     const key = String(id || "").trim().toLowerCase();
@@ -161,8 +222,8 @@
     return PALETTES.find((p) => p.id === key) || PALETTES[0];
   }
 
-  const FALLBACK_BOARDS = {
-    // 星海论坛对游客仅公开部分版块，其余版块登录后由首页 HTML 解析动态补全。
+  // 星海论坛对游客仅公开部分版块，其余版块登录后由首页 HTML 解析动态补全。
+  const XINGHAI_FALLBACK_BOARDS = {
     categories: [
       { cid: "91", name: "主论坛区", fids: ["124"] }
     ],
@@ -170,6 +231,30 @@
       { fid: "124", name: "剧本杀跑团", category: "主论坛区", todayposts: 0, threads: 0 }
     ]
   };
+
+  // S1 的回退版块沿用原脚本，接口或页面暂时不可用时仍能点开常用版块。
+  const S1_FALLBACK_BOARDS = {
+    categories: [
+      { cid: "1", name: "主论坛", fids: ["157", "75", "6", "4", "48", "51"] },
+      { cid: "117", name: "热门新区", fids: ["135", "151", "77", "136", "144", "83"] }
+    ],
+    forums: [
+      { fid: "157", name: "归墟", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "75", name: "外野", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "6", name: "动漫论坛", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "4", name: "游戏论坛", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "48", name: "影视论坛", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "51", name: "ＰＣ数码", category: "主论坛", todayposts: 0, threads: 0 },
+      { fid: "135", name: "手游页游", category: "热门新区", todayposts: 0, threads: 0 },
+      { fid: "151", name: "VTB", category: "热门新区", todayposts: 0, threads: 0 },
+      { fid: "77", name: "八卦体育", category: "热门新区", todayposts: 0, threads: 0 },
+      { fid: "136", name: "模玩手办", category: "热门新区", todayposts: 0, threads: 0 },
+      { fid: "144", name: "欧美动漫", category: "热门新区", todayposts: 0, threads: 0 },
+      { fid: "83", name: "动漫鉴赏区", category: "热门新区", todayposts: 0, threads: 0 }
+    ]
+  };
+
+  const FALLBACK_BOARDS = SITE.id === "s1" ? S1_FALLBACK_BOARDS : XINGHAI_FALLBACK_BOARDS;
 
   const SMILEY_GROUP_ORDER = [
     "face2017",
@@ -654,8 +739,8 @@
       viewMode: GROUP_VIEW_ENTRIES,
       groups: [
         { id: BUILTIN_ALL_GROUP_ID, name: "全部板块", fids: ["*"], builtin: true },
-        // 分组名刻意不与站点分区名重复（旧版沿用原站「主论坛区」，会和分区标题撞名）
-        { id: "main", name: "常逛板块", fids: ["124"], builtin: true }
+        // 分组名刻意不与站点分区名重复（旧版沿用原站分区名，会和分区标题撞名）
+        ...SITE.defaultGroups.map((g) => ({ ...g, builtin: true }))
       ]
     };
   }
@@ -693,7 +778,7 @@
     return next;
   }
 
-  const DEFAULT_QUICK_BOARDS = ["124"];
+  const DEFAULT_QUICK_BOARDS = SITE.defaultQuickBoards;
 
   // 兼容旧格式（纯 fid 字符串数组）与新格式（{fid, name} 对象数组）。
   function normalizeQuickBoards(parsed) {
@@ -1469,7 +1554,7 @@
       if (tag === "a") {
         const cleanHref = sanitizeStage1stUrl(node.getAttribute("href") || "");
         if (!cleanHref) return `<a href="#">${innerHtml}</a>`;
-        const internalMatch = cleanHref.match(/^https?:\/\/(?:[a-z0-9-]+\.)*dippstar\.com(\/.*)$/i);
+        const internalMatch = cleanHref.match(INTERNAL_HREF_RE);
         if (internalMatch) {
           return `<a href="${escapeHtml(cleanHref)}" data-s1-internal="${escapeHtml(internalMatch[1])}">${innerHtml}</a>`;
         }
@@ -1664,7 +1749,7 @@
       html = html.replace(/<a\b([^>]*?)href\s*=\s*(["'])([^"']*)\2([^>]*)>/gi, (full, pre, q, href, post) => {
         const cleanHref = sanitizeStage1stUrl(href);
         if (!cleanHref) return `<a${pre}href="#"${post}>`;
-        const internalMatch = cleanHref.match(/^https?:\/\/(?:[a-z0-9-]+\.)*dippstar\.com(\/.*)$/i);
+        const internalMatch = cleanHref.match(INTERNAL_HREF_RE);
         if (internalMatch) {
           return `<a${pre}href="${escapeHtml(cleanHref)}" data-s1-internal="${escapeHtml(internalMatch[1])}"${post}>`;
         }
@@ -4341,6 +4426,9 @@
         --wc-spoiler-bg: #2B211B;
         --wc-pin-bg: rgba(186, 53, 15, 0.08);
         --wc-accent-fade: rgba(192, 0, 0, 0.28);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(127, 140, 160, 0.14);
+        --wc-shadow: rgba(0, 0, 0, 0.16);
         --wc-nav: ${RAIL_WIDTH}px;
         --wc-drawer: ${DRAWER_WIDTH}px;
         --wc-list: ${LIST_WIDTH}px;
@@ -4385,6 +4473,9 @@
         --wc-spoiler-bg: #120D0A;
         --wc-pin-bg: rgba(217, 72, 58, 0.15);
         --wc-accent-fade: rgba(217, 72, 58, 0.34);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(255, 255, 255, 0.08);
+        --wc-shadow: rgba(0, 0, 0, 0.45);
       }
 
       /* ================= 备选配色：企业微信蓝 =================
@@ -4432,6 +4523,9 @@
         --wc-spoiler-bg: #26292E;
         --wc-pin-bg: rgba(31, 111, 224, 0.08);
         --wc-accent-fade: rgba(31, 111, 224, 0.28);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(31, 111, 224, 0.07);
+        --wc-shadow: rgba(31, 60, 100, 0.16);
       }
 
       html.${ROOT_CLASS}.s1w-palette-wecom.wecom-dark {
@@ -4471,13 +4565,107 @@
         --wc-spoiler-bg: #111317;
         --wc-pin-bg: rgba(59, 139, 255, 0.14);
         --wc-accent-fade: rgba(59, 139, 255, 0.34);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(255, 255, 255, 0.07);
+        --wc-shadow: rgba(0, 0, 0, 0.45);
+      }
+
+      /* ================= S1 专属配色：墨蓝 =================
+       * 取色方向：S1 网页与客户端长期使用的冷灰底 + 深蓝强调色，
+       * 顶栏/导轨用更深的墨蓝压住大面积浅灰，正文区保持中性，
+       * 不与「星海红」的暖米色系混用。与另外两套配色完全并存，
+       * 靠 <html> 上的 s1w-palette-s1 生效；组件与回复输入框
+       * （含发送按钮、代码块底色、弹层阴影）全部只引用 --wc-* 变量，
+       * 因此这一组变量会同步覆盖输入区，不需要单独改输入框样式。 */
+      html.${ROOT_CLASS}.s1w-palette-s1 {
+        color-scheme: light;
+        --wc-accent: #2E6DA4;
+        --wc-accent-hover: #245A89;
+        --wc-accent-soft: #DCEAF6;
+        --wc-accent-2: #1F5A8A;
+        --wc-accent-text: #1F5A8A;
+        --wc-text: #1F2D3A;
+        --wc-text-2: #4E6172;
+        --wc-text-3: #7C8C99;
+        --wc-text-4: #B8C3CC;
+        --wc-rail-bg: #233E57;
+        --wc-rail-border: #1A3147;
+        --wc-rail-icon: #A8BCCD;
+        --wc-rail-active-bg: rgba(255, 255, 255, 0.18);
+        --wc-list-bg: #EFF3F6;
+        --wc-list-border: #D8E0E8;
+        --wc-list-active: #DCEAF6;
+        --wc-list-active-text: #1B4F7A;
+        --wc-chat-bg: #F4F7F9;
+        --wc-composer-bg: #FFFFFF;
+        --wc-bubble-other: #FFFFFF;
+        --wc-bubble-other-border: #DDE5EC;
+        --wc-bubble-other-text: #1F2D3A;
+        --wc-bubble-me: #D7EAF9;
+        --wc-bubble-me-text: #173A56;
+        --wc-card-bg: #FFFFFF;
+        --wc-surface-2: #EAF1F7;
+        --wc-hover: rgba(46, 109, 164, 0.08);
+        --wc-border: #DCE4EB;
+        --wc-border-strong: #C6D3DE;
+        --wc-danger: #C0392B;
+        --wc-success: #2E7D5B;
+        --wc-warning: #A8640A;
+        --wc-spoiler-bg: #1E2A34;
+        --wc-pin-bg: rgba(46, 109, 164, 0.10);
+        --wc-accent-fade: rgba(46, 109, 164, 0.28);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(46, 109, 164, 0.08);
+        --wc-shadow: rgba(23, 58, 86, 0.18);
+      }
+
+      html.${ROOT_CLASS}.s1w-palette-s1.wecom-dark {
+        color-scheme: dark;
+        --wc-accent: #3979B5;
+        --wc-accent-hover: #4A8BC9;
+        --wc-accent-soft: rgba(57, 121, 181, 0.24);
+        --wc-accent-2: #8FC4EE;
+        --wc-accent-text: #A7D3F5;
+        --wc-text: #E6EDF3;
+        --wc-text-2: #A9B8C5;
+        --wc-text-3: #7E90A0;
+        --wc-text-4: #5C6C79;
+        --wc-rail-bg: #121E28;
+        --wc-rail-border: #1E2E3B;
+        --wc-rail-icon: #8FA3B4;
+        --wc-rail-active-bg: rgba(57, 121, 181, 0.26);
+        --wc-list-bg: #18232D;
+        --wc-list-border: #253440;
+        --wc-list-active: #254860;
+        --wc-list-active-text: #FFFFFF;
+        --wc-chat-bg: #1C2833;
+        --wc-composer-bg: #151F28;
+        --wc-bubble-other: #24323E;
+        --wc-bubble-other-border: #31414F;
+        --wc-bubble-other-text: #E9F0F5;
+        --wc-bubble-me: #27557A;
+        --wc-bubble-me-text: #FFFFFF;
+        --wc-card-bg: #212E39;
+        --wc-surface-2: #2A3946;
+        --wc-hover: rgba(255, 255, 255, 0.06);
+        --wc-border: #2C3A46;
+        --wc-border-strong: #3D4D5A;
+        --wc-danger: #F07167;
+        --wc-success: #4FB286;
+        --wc-warning: #E9A23B;
+        --wc-spoiler-bg: #0D151B;
+        --wc-pin-bg: rgba(57, 121, 181, 0.16);
+        --wc-accent-fade: rgba(57, 121, 181, 0.38);
+        --wc-on-accent: #FFFFFF;
+        --wc-code-bg: rgba(167, 211, 245, 0.10);
+        --wc-shadow: rgba(0, 0, 0, 0.48);
       }
 
       /* 暗色下选中态单独处理：rgba 浅底在暗色里几乎不可见，
        * 改成更实的底 + 亮色文字，保证侧栏选中项一眼可辨。
-       * 这段只属于「星海红」（暖红实底），蓝色配色由变量自行表达。 */
-      html.${ROOT_CLASS}:not(.s1w-palette-wecom).wecom-dark .s1w-drawer-board.active,
-      html.${ROOT_CLASS}:not(.s1w-palette-wecom).wecom-dark .s1w-rail-btn.active {
+       * 这段只属于「星海红」（暖红实底）；蓝 / S1 配色由各自变量表达。 */
+      html.${ROOT_CLASS}.s1w-palette-xinghai.wecom-dark .s1w-drawer-board.active,
+      html.${ROOT_CLASS}.s1w-palette-xinghai.wecom-dark .s1w-rail-btn.active {
         background: rgba(217, 72, 58, 0.26);
         color: #FFD9D2;
       }
@@ -4546,7 +4734,7 @@
         border: 1px solid var(--wc-border-strong);
         border-radius: 999px;
         background: var(--wc-accent);
-        color: #fff;
+        color: var(--wc-on-accent);
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
@@ -6080,12 +6268,12 @@
         align-items: center;
         gap: 4px;
         cursor: pointer;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        box-shadow: 0 4px 14px var(--wc-shadow);
       }
       .s1w-new-msg-pill:hover {
         background: var(--wc-accent);
         border-color: var(--wc-accent-text);
-        color: #fff;
+        color: var(--wc-on-accent);
       }
 
       /* Floating scroll buttons */
@@ -6109,7 +6297,7 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+        box-shadow: 0 3px 10px var(--wc-shadow);
       }
       .s1w-float-btn:hover { color: var(--wc-accent-text); }
 
@@ -6367,7 +6555,7 @@
         margin: 5px 0;
         padding: 6px 8px;
         border-radius: 5px;
-        background: rgba(127, 140, 160, 0.14);
+        background: var(--wc-code-bg);
         font-size: 12px;
         overflow-x: auto;
       }
@@ -6433,7 +6621,7 @@
         color: var(--wc-text);
         border: 1px solid var(--wc-border);
         border-radius: 10px;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+        box-shadow: 0 10px 28px var(--wc-shadow);
         padding: 8px 0 6px;
         z-index: 72;
         font-size: 12.5px;
@@ -6444,7 +6632,7 @@
         border: none;
         border-radius: 6px;
         background: var(--wc-accent);
-        color: #fff;
+        color: var(--wc-on-accent);
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
@@ -6462,7 +6650,7 @@
         background: var(--wc-card-bg);
         border: 1px solid var(--wc-border);
         border-radius: 10px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+        box-shadow: 0 12px 32px var(--wc-shadow);
         display: flex;
         flex-direction: column;
         z-index: 70;
@@ -7460,7 +7648,7 @@
             <button type="button" class="s1w-mobile-back" data-action="mobile-back" title="返回列表" aria-label="返回列表"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
             <div class="s1w-chat-head-main">
               <div class="s1w-chat-title-row">
-                <span class="s1w-chat-title">星海论坛</span>
+                <span class="s1w-chat-title">${SITE.siteName}</span>
                 <span class="s1w-chat-count"></span>
               </div>
               <div class="s1w-chat-sub"></div>
@@ -8327,7 +8515,7 @@
     const uid = String(state.user?.uid || "0");
     const isGuest = !uid || uid === "0";
     const name = isGuest ? "未登录" : (profileSpace?.username || state.user?.username || `UID ${uid}`);
-    const groupTitle = isGuest ? "游客模式" : (profileSpace?.group?.grouptitle || "星海论坛 坛友");
+    const groupTitle = isGuest ? "游客模式" : (profileSpace?.group?.grouptitle || SITE.siteName + " 坛友");
     const statusLine = isGuest
       ? "游客浏览 · 点击下方登录账号"
       : `战斗力 ${profileSpace?.extcredits1 ?? "0"} 鹅 · 死鱼 ${profileSpace?.extcredits5 ?? "0"} · 积分 ${profileSpace?.credits ?? state.user?.credits ?? "0"}`;
@@ -8416,7 +8604,7 @@
   }) {
     const sp = space || {};
     const displayName = sp.username || username || `UID ${uid}`;
-    const groupTitle = sp.group?.grouptitle || (loading ? "资料加载中…" : "星海论坛 坛友");
+    const groupTitle = sp.group?.grouptitle || (loading ? "资料加载中…" : SITE.siteName + " 坛友");
     const tags = tagRecord?.tags || [];
     const note = tagRecord?.note || "";
     const tagSummary = [tags.join(" · "), note].filter(Boolean).join(" — ");
@@ -8593,7 +8781,7 @@
     const api = createStage1stApi({
       onWafChallenge: (info) => ensureWafVerification(false, { silent: !!(info && info.silent) })
     });
-    const isLiveHost = /^(?:[a-z0-9-]+\.)*dippstar\.com$/i.test(location.hostname);
+    const isLiveHost = SITE.hostRe.test(location.hostname);
     const initialHref = location.href;
     const initialRoute = parseStage1stRoute(location.pathname, location.search);
     const initialBoardGroups = readBoardGroups();
@@ -8700,7 +8888,7 @@
     uiBridge.renderChat = (opts) => renderChatOnly(opts || {});
 
     let rootEl = null;
-    let originalTitle = document.title || "星海论坛";
+    let originalTitle = document.title || SITE.siteName;
     let originalFaviconHref = "";
     let suppressPrevAutoLoadUntil = 0;
 
@@ -8731,11 +8919,12 @@
       }
     }
     const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-    // 标签页图标跟随配色：红版用站点正红，蓝版回到企业微信蓝，
-    // 这样切配色时浏览器标签也能一眼对上，不会红底配蓝界面。
+    // 标签页图标跟随配色：红版用站点正红，蓝版用企业微信蓝，S1 版用墨蓝，
+    // 这样切配色时浏览器标签也能一眼对上，不会出现图标与界面撞色。
     const FAVICON_TINTS = {
       xinghai: { bg: "#C00000", dot: "#FFE7E2" },
-      wecom: { bg: "#1F6FE0", dot: "#C9E7FF" }
+      wecom: { bg: "#1F6FE0", dot: "#C9E7FF" },
+      s1: { bg: "#2E6DA4", dot: "#D7EAF9" }
     };
     let faviconCache = { id: "", href: "" };
     function wecomFaviconHref() {
@@ -8814,7 +9003,7 @@
       updatePageTitle();
     }
 
-    /** 在「星海红 / 企业微信蓝」之间轮换配色：只换 <html> 上的 class，
+    /** 在「星海红 / 企业微信蓝 / S1 墨蓝」之间轮换配色：只换 <html> 上的 class，
      *  样式表不动，所以切换是即时的，也不会打断滚动位置。 */
     function cyclePalette() {
       const ids = PALETTES.map((p) => p.id);
@@ -8975,7 +9164,7 @@
       }
 
       if (!state.activeThread) {
-        if (titleEl) titleEl.textContent = "星海论坛";
+        if (titleEl) titleEl.textContent = SITE.siteName;
         if (countEl) countEl.textContent = "";
         if (subEl) subEl.textContent = "";
         return;
@@ -10814,7 +11003,7 @@
           <div style="margin-top:16px;padding:10px 12px;border:1px dashed var(--wc-border-strong);border-radius:6px;">
             <div class="s1w-field-label" style="margin:0 0 6px;">预览</div>
             <div class="s1w-font-preview" style="line-height:1.7;">
-              楼主的帖子正文长这样：自购垃圾桶，请勿拿走。星海论坛 企业微信主题 1234567890 abcdefg
+              楼主的帖子正文长这样：自购垃圾桶，请勿拿走。${SITE.siteName} 企业微信主题 1234567890 abcdefg
             </div>
           </div>
         `,
@@ -10931,7 +11120,7 @@
           </div>
           <div>
             <label class="s1w-field-label">用户名</label>
-            <input type="text" class="s1w-input s1w-app-user" value="${escapeHtml(savedUser)}" placeholder="星海论坛 用户名" />
+            <input type="text" class="s1w-input s1w-app-user" value="${escapeHtml(savedUser)}" placeholder="${SITE.siteName} 用户名" />
           </div>
           <div>
             <label class="s1w-field-label">密码</label>
@@ -11594,11 +11783,11 @@
 
     function openAccountLoginModal(prefillName = "") {
       const modal = openModal(
-        "登录 / 添加 星海论坛 账号",
+        "登录 / 添加 " + SITE.siteName + " 账号",
         `
           <div>
             <label class="s1w-field-label">用户名</label>
-            <input type="text" class="s1w-input s1w-web-user" value="${escapeHtml(prefillName)}" placeholder="星海论坛 用户名" />
+            <input type="text" class="s1w-input s1w-web-user" value="${escapeHtml(prefillName)}" placeholder="${SITE.siteName} 用户名" />
           </div>
           <div>
             <label class="s1w-field-label">密码</label>
