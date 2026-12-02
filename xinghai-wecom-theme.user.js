@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         星海论坛 企业微信主题（电脑版）
 // @namespace    https://bbs.dippstar.com/
-// @version      1.2
-// @description  把 星海论坛 (bbs.dippstar.com) 或 S1 论坛 (stage1st.com/2b/) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置三套可切换配色（星海红 / 企业微信蓝 / S1 墨蓝），各带明暗两档主题。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
+// @version      1.3
+// @description  把 星海论坛 (bbs.dippstar.com) 或 S1 论坛 (stage1st.com/2b/) 换成企业微信 5.x 桌面端的版式：正文居中成列、字号与手机一致、长图限高、列表可拖宽。内置三套可切换配色（星海红 / 企业微信蓝 / S1 墨蓝），各带明暗两档主题。回复区支持完整 / 最小双形态，最小态保留搜索键与单行快速回复。基于 Stage1st 企业微信主题 0.3.0 移植，适配 Discuz! X5。
 // @match        *://bbs.dippstar.com/*
 // @match        *://stage1st.com/2b/*
 // @match        *://*.stage1st.com/2b/*
@@ -15,7 +15,7 @@
 
 (() => {
   "use strict";
-  const SCRIPT_VERSION = "1.2";
+  const SCRIPT_VERSION = "1.3";
 
   /* ================= 站点适配配置（多站点） =================
    * 两套站点档案并存，靠域名 + 路径自动识别，@match 只放行这两个站点：
@@ -6316,32 +6316,38 @@
       }
 
       /* ===== 回复输入框：完整 / 最小两种形态 =====
-       * 切换键常驻于输入区最下方（宽屏窄屏都有），最小态只保留这一行，
-       * 把高度还给正文。按钮只切 CSS 类， textarea / 引用条 / 附件条都不重建，
-       * 所以草稿、引用目标、待上传附件、预览模式和滚动位置都会原样保留。 */
+       * 切换键并入工具栏（与表情、查找聊天记录同一行），不再独占一行；
+       * 最小态只留一行：搜索键 + 单行简化输入框 + 发送键 + 展开键 + 翻页组。
+       * 只切 CSS 类：textarea / 引用条 / 附件条均不重建，草稿与状态原样保留。 */
       .s1w-composer-toggle {
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        gap: 6px;
-        width: 100%;
-        height: 28px;
-        padding: 0 10px;
+        justify-content: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px;
+        margin-left: 2px;
         border: 1px solid var(--wc-border);
-        border-radius: 8px;
-        background: var(--wc-surface-2);
-        color: var(--wc-text-3);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--wc-text-2);
         font-family: inherit;
-        font-size: 12.5px;
+        font-size: 11.5px;
         line-height: 1;
-        text-align: left;
+        white-space: nowrap;
         cursor: pointer;
+        flex-shrink: 0;
       }
-      .s1w-composer-toggle:hover { border-color: var(--wc-accent-text); color: var(--wc-accent-text); }
-      .s1w-composer-toggle-open { display: inline; }
-      .s1w-composer-toggle-close { display: none; }
+      .s1w-composer-toggle:hover {
+        border-color: var(--wc-accent-text);
+        color: var(--wc-accent-text);
+        background: var(--wc-hover);
+      }
+      .s1w-composer-toggle-open { display: none; }
+      .s1w-composer-toggle-close { display: inline; }
       .s1w-composer-toggle-badge {
         display: none;
-        margin-left: 2px;
+        margin-left: 1px;
         padding: 1px 5px;
         border-radius: 8px;
         background: var(--wc-accent-soft);
@@ -6350,38 +6356,51 @@
         line-height: 1.4;
       }
       .s1w-composer-toggle-badge.visible { display: inline; }
-      /* 完整态：切换键退到右上角，一按即可压回最小 */
-      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle {
-        align-self: flex-end;
-        width: auto;
-        height: 22px;
-        padding: 0 8px;
-        border: none;
-        background: transparent;
-        font-size: 11.5px;
-      }
-      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-open { display: none; }
-      .s1w-composer:not(.is-collapsed) .s1w-composer-toggle-close { display: inline; }
-      /* 最小态：切换键 + 翻页组同一行，工具栏其余按钮只隐藏不销毁 */
+      /* 完整态显示「最小化」，最小态显示「展开」——同一颗按钮，不另建元素 */
+      .s1w-composer.is-collapsed .s1w-composer-toggle-open { display: inline; }
+      .s1w-composer.is-collapsed .s1w-composer-toggle-close { display: none; }
+      /* 最小态：一行放下搜索键、简化输入框、发送键、展开键与翻页组 */
       .s1w-composer.is-collapsed {
         flex-direction: row;
         align-items: center;
-        justify-content: space-between;
         gap: 8px;
         padding-top: 5px;
         padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
       }
-      .s1w-composer.is-collapsed .s1w-composer-toggle { width: auto; }
-      .s1w-composer.is-collapsed .s1w-textarea,
       .s1w-composer.is-collapsed .s1w-bbcode-preview,
-      .s1w-composer.is-collapsed .s1w-composer-bottom,
       .s1w-composer.is-collapsed .s1w-reply-preview,
       .s1w-composer.is-collapsed .s1w-attach-bar,
       .s1w-composer.is-collapsed .s1w-smiley-popover,
       .s1w-composer.is-collapsed .s1w-composer-account-popover { display: none !important; }
       .s1w-composer.is-collapsed .s1w-composer-toolbar { flex: 0 0 auto; }
-      .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-icon-btn,
+      /* 搜索键（查找聊天记录）保留，其余工具按钮只隐藏不销毁 */
+      .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-icon-btn:not([data-composer-tool="chat-records"]),
       .s1w-composer.is-collapsed .s1w-composer-toolbar > .s1w-attach-input { display: none !important; }
+      /* 简化输入框：复用同一个 textarea，只压成单行；Enter 仍直接发送 */
+      .s1w-composer.is-collapsed .s1w-textarea {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 60px;
+        height: 30px;
+        min-height: 30px;
+        max-height: 30px;
+        padding: 4px 8px;
+        box-sizing: border-box;
+        border: 1px solid var(--wc-border);
+        border-radius: 6px;
+        background: var(--wc-surface-2);
+        resize: none;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .s1w-composer.is-collapsed .s1w-textarea:focus { border-color: var(--wc-accent-text); }
+      .s1w-composer.is-collapsed .s1w-composer-bottom { flex: 0 0 auto; gap: 0; }
+      .s1w-composer.is-collapsed .s1w-composer-status { display: none !important; }
+      .s1w-composer.is-collapsed .s1w-send-btn {
+        height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+      }
       .s1w-attach-bar {
         display: flex;
         align-items: center;
@@ -7379,9 +7398,8 @@
           color: var(--wc-text);
           cursor: pointer;
         }
-        /* 窄屏折叠条字大一点，点起来更顺手；其余形态规则全端共用 */
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle { height: 34px; font-size: 13.5px; }
-        html.s1-wecom-theme #s1-wecom-root .s1w-composer:not(.is-collapsed) .s1w-composer-toggle { height: 24px; font-size: 12px; }
+        /* 窄屏切换键加大点击区；最小化态仍与工具栏同一行，不额外占高 */
+        html.s1-wecom-theme #s1-wecom-root .s1w-composer-toggle { height: 30px; font-size: 12.5px; }
         /* 窄屏工具行本来就挤：翻页只留"‹ 页码 ›"，首页/末页省掉 */
         html.s1-wecom-theme #s1-wecom-root .s1w-pager-btn[data-pager="first"],
         html.s1-wecom-theme #s1-wecom-root .s1w-pager-btn[data-pager="last"] {
@@ -7678,12 +7696,6 @@
           </div>
 
           <footer class="s1w-composer">
-            <button type="button" class="s1w-composer-toggle" data-action="composer-toggle" aria-pressed="true"
-                    title="恢复完整输入框：草稿、引用与附件都会保留">
-              <span class="s1w-composer-toggle-open">输入回复… ⌃</span>
-              <span class="s1w-composer-toggle-close">最小化 ⌄</span>
-              <span class="s1w-composer-toggle-badge" hidden></span>
-            </button>
             <div class="s1w-reply-preview">
               <span class="s1w-reply-preview-text"></span>
               <button type="button" class="s1w-icon-btn" data-action="clear-quote" title="取消引用">${ICONS.close}</button>
@@ -7705,6 +7717,13 @@
                 <button type="button" class="s1w-pager-btn" data-pager="last" title="末页">末页</button>
               </div>
               <button type="button" class="s1w-icon-btn" data-composer-tool="chat-records" title="查找聊天记录">${ICONS.chatSearch}</button>
+              <!-- 完整/最小切换并入工具栏，不再独占一行；两种状态共用同一颗按钮 -->
+              <button type="button" class="s1w-composer-toggle" data-action="composer-toggle" aria-pressed="true"
+                      title="恢复完整输入框：草稿、引用与附件都会保留">
+                <span class="s1w-composer-toggle-open">展开 ⌃</span>
+                <span class="s1w-composer-toggle-close">最小化 ⌄</span>
+                <span class="s1w-composer-toggle-badge" hidden></span>
+              </button>
             </div>
             <textarea class="s1w-textarea" placeholder="输入回复，Enter 发送，Shift+Enter 换行"></textarea>
             <div class="s1w-bbcode-preview" hidden></div>
@@ -9241,7 +9260,9 @@
       if (!isLoggedIn) {
         if (textarea) {
           textarea.disabled = false;
-          textarea.placeholder = "登录后即可发送回复";
+          textarea.placeholder = rootEl.querySelector(".s1w-composer")?.classList.contains("is-collapsed")
+            ? "登录后即可回复"
+            : "登录后即可发送回复";
         }
         if (sendBtn) {
           sendBtn.disabled = false;
@@ -9254,9 +9275,11 @@
       }
       if (textarea) {
         textarea.disabled = false;
+        // 最小态是单行快速回复，提示语也跟着收短；两种形态共用同一个 textarea
+        const compact = Boolean(rootEl.querySelector(".s1w-composer")?.classList.contains("is-collapsed"));
         textarea.placeholder = state.editTarget
-          ? "修改回帖内容，Enter 确认，Shift+Enter 换行"
-          : "输入回复，Enter 发送，Shift+Enter 换行";
+          ? (compact ? "修改后 Enter 确认" : "修改回帖内容，Enter 确认，Shift+Enter 换行")
+          : (compact ? "快速回复，Enter 发送" : "输入回复，Enter 发送，Shift+Enter 换行");
       }
       if (sendBtn) {
         sendBtn.disabled = false;
@@ -12228,6 +12251,7 @@
       }
       const ta = rootEl?.querySelector(".s1w-textarea");
       const msg = ta?.value.trim() || "";
+      // 极短回复（1~2 字）与长回复走同一条发送链路：最小态的简化输入框不设字数门槛
       if (!msg || !state.activeThread) return;
 
       const sendBtn = rootEl.querySelector('[data-action="send-reply"]');
